@@ -1,0 +1,75 @@
+%%writefile app.py
+import streamlit as st
+import pandas as pd
+import io
+
+st.sidebar.title("Fill out the form")
+excel_file = st.sidebar.file_uploader(
+    "Upload & Filter by Date", type=["xlsx"]
+)
+
+start_date = st.sidebar.date_input("Start Date")
+end_date = st.sidebar.date_input("End Date")
+
+st.title("Credential Expiration Tracker")
+st.subheader("Clinical Operations")
+
+if st.sidebar.button("Generate Documents"):
+    df = pd.read_excel(excel_file, engine="openpyxl")
+    st.success("Huge Success")
+    columns = df.columns.tolist()
+    
+    if "df" not in st.session_state:
+        st.session_state.df = None
+    if excel_file is not None:
+        st.session_state.df = df
+
+    output = io.BytesIO()
+   
+    date_columns = [
+        "License Expiration",
+        "Board Cert Expiration Date"
+    ]
+
+    for col in date_columns:
+        df[col] = pd.to_datetime(df[col], errors="coerce")
+    
+    filtered_df = df[
+        (df["License Expiration"].dt.date.between(start_date, end_date)) |
+        (df["Board Cert Expiration Date"].dt.date.between(start_date, end_date)) 
+    ]
+
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        filtered_df.to_excel(writer, index=False)
+        
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        st.write("Total Preceptors")
+        st.metric(
+            label="Total",
+            value=len(df)
+        )
+    with col2:
+        st.write("Nursing Licenses")
+        st.metric(
+            label="Total",
+            value=df["License Expiration"].dt.date.between(start_date, end_date).sum()
+        )
+
+    with col3:
+        st.write("Board Certifications")
+        st.metric(
+            label="Total",
+            value=df["Board Cert Expiration Date"].dt.date.between(start_date, end_date).sum()
+        )
+
+    st.download_button(
+        label="Download Excel File",
+        data=output.getvalue(),
+        file_name="clinical_report.xlsx",
+        mime="applicaion/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        on_click="ignore"
+    )
+    
+    st.dataframe(filtered_df)
